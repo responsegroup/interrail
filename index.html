@@ -421,8 +421,9 @@ function MapView({
       attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>'
     },
     enkel: {
-      url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a>'
+      url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a>',
+      sub: "abcd"
     }
   };
   useEffect(() => {
@@ -435,11 +436,13 @@ function MapView({
       touchZoom: true
     });
     const t = TILES[mapStyle || "osm"];
-    tileRef.current = L.tileLayer(t.url, {
+    const tOpts = {
       attribution: t.attr,
       maxZoom: 18,
       minZoom: 3
-    }).addTo(m);
+    };
+    if (t.sub) tOpts.subdomains = t.sub;
+    tileRef.current = L.tileLayer(t.url, tOpts).addTo(m);
     if (mapStyle === "rail") {
       railRef.current = L.tileLayer("https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", {
         attribution: '© <a href="https://www.openrailwaymap.org">OpenRailwayMap</a>',
@@ -468,11 +471,13 @@ function MapView({
       railRef.current = null;
     }
     const t = TILES[mapStyle || "osm"];
-    tileRef.current = L.tileLayer(t.url, {
+    const tOpts2 = {
       attribution: t.attr,
       maxZoom: 18,
       minZoom: 3
-    }).addTo(m);
+    };
+    if (t.sub) tOpts2.subdomains = t.sub;
+    tileRef.current = L.tileLayer(t.url, tOpts2).addTo(m);
     if (mapStyle === "rail") {
       railRef.current = L.tileLayer("https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", {
         attribution: '© <a href="https://www.openrailwaymap.org">OpenRailwayMap</a>',
