@@ -1,8 +1,10 @@
-const CACHE='interrail-v8';
+const CACHE='interrail-v9';
 const URLS=['./',
 'https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js',
 'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js',
-'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js'];
+'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js',
+'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
+'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(URLS)).then(()=>self.skipWaiting()));

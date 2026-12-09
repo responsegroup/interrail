@@ -8,11 +8,19 @@
 <meta name="theme-color" content="#1a1a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#e6ebe0;overflow-x:hidden;min-height:100vh;width:100vw}
 #root{min-height:100%;width:100%}
 .loading{display:flex;align-items:center;justify-content:center;height:100vh;font-size:18px;color:#555}
+.map-tt{font-size:11px;font-weight:600;padding:2px 6px}
+.map-city-lbl{text-align:center;font-size:11px;font-weight:700;color:#1a1a2e;text-shadow:-1px -1px 0 #e6ebe0,1px -1px 0 #e6ebe0,-1px 1px 0 #e6ebe0,1px 1px 0 #e6ebe0;pointer-events:none;white-space:nowrap}
+.map-city-lbl b{color:white;text-shadow:none;font-size:10px}
+.map-city-name{font-size:10px}
+.map-city-time{font-size:9px;color:#1b7d3a}
+.map-seg-lbl span{font-size:10px;font-weight:700;color:#555;background:rgba(230,235,224,.85);padding:1px 4px;border-radius:4px;white-space:nowrap}
+.leaflet-container{border-radius:8px}
 </style>
 </head>
 <body>
@@ -20,11 +28,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const {
   useState,
   useMemo,
-  useCallback
+  useCallback,
+  useRef,
+  useEffect
 } = React;
 /* Interrail Reiseplanleggar v8 */
 const _C = [["sion", "Sion", "🇨🇭", 46.228, 7.359, 0, 3, 0, "Start"], ["zermatt", "Zermatt", "🇨🇭", 46.024, 7.748, 85, 7, 0, "Matterhorn"], ["geneve", "Genève", "🇨🇭", 46.204, 6.143, 145, 7, "GVA", "CERN"], ["montreux", "Montreux", "🇨🇭", 46.431, 6.911, 125, 6, 0, "GoldenPass"], ["interlaken", "Interlaken", "🇨🇭", 46.686, 7.863, 125, 7, 0, "Jungfrau"], ["bern", "Bern", "🇨🇭", 46.948, 7.447, 135, 6, 0, "Hovudstad"], ["luzern", "Luzern", "🇨🇭", 47.05, 8.309, 138, 7, 0, "Verkehrshaus!"], ["zurich", "Zürich", "🇨🇭", 47.377, 8.542, 150, 7, "ZRH", "ETH"], ["basel", "Basel", "🇨🇭", 47.559, 7.589, 140, 7, "BSL", "40+ museum"], ["chur", "Chur", "🇨🇭", 46.85, 9.532, 109, 5, 0, "Bernina start"], ["stmoritz", "St. Moritz", "🇨🇭", 46.497, 9.838, 143, 6, 0, "Glacier/Bernina"], ["lauterbrunnen", "Lauterbrunnen", "🇨🇭", 46.593, 7.909, 120, 8, 0, "72 fossar!"], ["wengen", "Wengen", "🇨🇭", 46.608, 7.922, 130, 7, 0, "Bilfri alpeby"], ["lugano", "Lugano", "🇨🇭", 46.003, 8.951, 125, 6, 0, "Gotthard"], ["locarno", "Locarno", "🇨🇭", 46.171, 8.799, 115, 5, 0, "Centovalli"], ["innsbruck", "Innsbruck", "🇦🇹", 47.263, 11.401, 148, 8, 0, "Nordkette"], ["salzburg", "Salzburg", "🇦🇹", 47.813, 13.045, 105, 8, "SZG", "Hohensalzburg"], ["linz", "Linz", "🇦🇹", 48.306, 14.286, 92, 5, 0, "Ars Electronica"], ["wien", "Wien", "🇦🇹", 48.185, 16.377, 123, 10, "VIE", "Technisches Museum"], ["graz", "Graz", "🇦🇹", 47.073, 15.417, 101, 7, "GRZ", "32k våpen!"], ["klagenfurt", "Klagenfurt", "🇦🇹", 46.625, 14.309, 88, 4, 0, "Wörthersee"], ["villach", "Villach", "🇦🇹", 46.611, 13.856, 75, 3, 0, "Transit"], ["munchen", "München", "🇩🇪", 48.135, 11.582, 125, 9, "MUC", "Deutsches Museum!"], ["nurnberg", "Nürnberg", "🇩🇪", 49.452, 11.077, 106, 6, "NUE", "DB Museum"], ["stuttgart", "Stuttgart", "🇩🇪", 48.776, 9.183, 118, 7, "STR", "Mercedes+Porsche"], ["frankfurt", "Frankfurt", "🇩🇪", 50.111, 8.682, 120, 5, "FRA", "Knutepunkt"], ["koln", "Köln", "🇩🇪", 50.938, 6.96, 107, 7, "CGN", "Dom+Sjokolade"], ["dusseldorf", "Düsseldorf", "🇩🇪", 51.22, 6.793, 107, 6, "DUS", "Rheinufer"], ["hannover", "Hannover", "🇩🇪", 52.376, 9.738, 91, 5, "HAJ", "ICE-hub"], ["hamburg", "Hamburg", "🇩🇪", 53.551, 9.993, 113, 7, "HAM", "Miniatur Wunderland!"], ["berlin", "Berlin", "🇩🇪", 52.52, 13.405, 108, 10, "BER", "Museum Island"], ["dresden", "Dresden", "🇩🇪", 51.051, 13.738, 96, 7, "DRS", "Zwinger"], ["leipzig", "Leipzig", "🇩🇪", 51.34, 12.375, 86, 6, 0, "Bach"], ["freiburg", "Freiburg", "🇩🇪", 47.999, 7.842, 96, 5, 0, "Svartskogen"], ["erfurt", "Erfurt", "🇩🇪", 50.978, 11.029, 82, 5, 0, "ICE-hub"], ["rostock", "Rostock", "🇩🇪", 54.089, 12.14, 78, 4, 0, "Østersjøen"], ["bolzano", "Bolzano", "🇮🇹", 46.498, 11.355, 100, 6, 0, "Ötzi!"], ["verona", "Verona", "🇮🇹", 45.438, 10.992, 98, 7, 0, "Arena"], ["venezia", "Venezia", "🇮🇹", 45.441, 12.316, 130, 9, "VCE", "San Marco"], ["padova", "Padova", "🇮🇹", 45.407, 11.876, 85, 5, 0, "30min Venezia"], ["bologna", "Bologna", "🇮🇹", 44.494, 11.347, 95, 6, "BLQ", "Mat-by"], ["firenze", "Firenze", "🇮🇹", 43.771, 11.254, 114, 9, "FLR", "Uffizi"], ["roma", "Roma", "🇮🇹", 41.901, 12.502, 118, 10, "FCO", "Colosseum"], ["napoli", "Napoli", "🇮🇹", 40.852, 14.268, 80, 7, "NAP", "Pompeii"], ["milano", "Milano", "🇮🇹", 45.464, 9.19, 113, 8, "MXP", "Duomo"], ["torino", "Torino", "🇮🇹", 45.07, 7.687, 90, 6, "TRN", "Egyptisk museum"], ["trieste", "Trieste", "🇮🇹", 45.65, 13.777, 90, 5, 0, "Miramare"], ["tirano", "Tirano", "🇮🇹", 46.217, 10.169, 73, 4, 0, "Bernina slutt"], ["ljubljana", "Ljubljana", "🇸🇮", 46.058, 14.512, 95, 8, "LJU", "Castle"], ["bled", "Lake Bled", "🇸🇮", 46.369, 14.11, 86, 7, 0, "Øykirke"], ["maribor", "Maribor", "🇸🇮", 46.555, 15.646, 70, 4, 0, "Vinby"], ["zagreb", "Zagreb", "🇭🇷", 45.815, 15.982, 74, 6, 0, "Broken Rel."], ["split", "Split", "🇭🇷", 43.509, 16.44, 75, 7, "SPU", "Diocletian"], ["rijeka", "Rijeka", "🇭🇷", 45.327, 14.442, 71, 4, 0, "Hamn"], ["sarajevo", "Sarajevo", "🇧🇦", 43.856, 18.413, 55, 6, 0, "Baščaršija"], ["budapest", "Budapest", "🇭🇺", 47.498, 19.04, 78, 9, "BUD", "Thermalbad"], ["pecs", "Pécs", "🇭🇺", 46.072, 18.233, 54, 5, 0, "Kulturhovudstad"], ["bratislava", "Bratislava", "🇸🇰", 48.159, 17.106, 60, 5, 0, "1t frå Wien"], ["zilina", "Žilina", "🇸🇰", 49.224, 18.74, 56, 4, 0, "Tatrane"], ["kosice", "Košice", "🇸🇰", 48.716, 21.261, 59, 6, "KSC", "Katedral"], ["poprad", "Poprad-Tatry", "🇸🇰", 49.06, 20.298, 57, 6, 0, "Høge Tatra"], ["praha", "Praha", "🇨🇿", 50.083, 14.417, 83, 9, "PRG", "Castle"], ["brno", "Brno", "🇨🇿", 49.195, 16.607, 68, 5, 0, "Špilberk"], ["olomouc", "Olomouc", "🇨🇿", 49.594, 17.251, 61, 6, 0, "UNESCO"], ["cesky_krumlov", "Č.Krumlov", "🇨🇿", 48.811, 14.317, 66, 7, 0, "Eventyrby"], ["krakow", "Kraków", "🇵🇱", 50.065, 19.945, 62, 8, "KRK", "Wawel"], ["warszawa", "Warszawa", "🇵🇱", 52.23, 21.012, 70, 7, "WAW", "Copernicus"], ["wroclaw", "Wrocław", "🇵🇱", 51.097, 17.037, 60, 6, 0, "Dvergar!"], ["gdansk", "Gdańsk", "🇵🇱", 54.352, 18.647, 63, 7, "GDN", "Wizz Air!"], ["poznan", "Poznań", "🇵🇱", 52.407, 16.925, 58, 5, 0, "Gamleby"], ["amsterdam", "Amsterdam", "🇳🇱", 52.379, 4.9, 135, 9, "AMS", "Rijksmuseum"], ["bruxelles", "Bruxelles", "🇧🇪", 50.847, 4.357, 110, 7, "BRU", "Atomium"], ["paris", "Paris", "🇫🇷", 48.857, 2.352, 130, 10, "CDG", "Louvre"], ["strasbourg", "Strasbourg", "🇫🇷", 48.573, 7.752, 100, 6, 0, "EU-parlament"], ["lyon", "Lyon", "🇫🇷", 45.764, 4.835, 105, 7, "LYS", "Mat-by"], ["marseille", "Marseille", "🇫🇷", 43.296, 5.37, 100, 6, "MRS", "Calanques"], ["nice", "Nice", "🇫🇷", 43.71, 7.262, 110, 7, "NCE", "Côte d'Azur"], ["barcelona", "Barcelona", "🇪🇸", 41.389, 2.159, 108, 9, "BCN", "Sagrada Familia"], ["madrid", "Madrid", "🇪🇸", 40.417, -3.704, 95, 8, "MAD", "Prado"], ["kobenhavn", "København", "🇩🇰", 55.676, 12.568, 128, 9, "CPH", "Tivoli"], ["aarhus", "Aarhus", "🇩🇰", 56.153, 10.21, 109, 6, 0, "ARoS"], ["stockholm", "Stockholm", "🇸🇪", 59.329, 18.069, 130, 8, "ARN", "Vasa"], ["goteborg", "Göteborg", "🇸🇪", 57.709, 11.974, 115, 6, "GOT", "Liseberg"], ["malmo", "Malmö", "🇸🇪", 55.605, 13.0, 110, 5, 0, "Øresund"], ["oslo", "Oslo", "🇳🇴", 59.913, 10.752, 140, 7, "OSL", "Munch"], ["bergen", "Bergen", "🇳🇴", 60.391, 5.324, 160, 7, "BGO", "Bryggen UNESCO"], ["trondheim", "Trondheim", "🇳🇴", 63.431, 10.395, 140, 6, "TRD", "Nidarosdomen"], ["stavanger", "Stavanger", "🇳🇴", 58.97, 5.733, 145, 5, "SVG", "Preikestolen"], ["vilnius", "Vilnius", "🇱🇹", 54.687, 25.28, 58, 7, "VNO", "Gamleby"], ["riga", "Riga", "🇱🇻", 56.95, 24.105, 58, 7, "RIX", "Art Nouveau"], ["tallinn", "Tallinn", "🇪🇪", 59.437, 24.753, 68, 8, "TLL", "Middelalder"], ["bucuresti", "București", "🇷🇴", 44.432, 26.104, 54, 6, "OTP", "Folkets palass"], ["beograd", "Beograd", "🇷🇸", 44.787, 20.457, 47, 6, "BEG", "Kalemegdan"]];
@@ -388,280 +399,218 @@ function MapView({
   selLeg,
   visited
 }) {
-  const [gD, setGD] = useState(null);
-  const w = 720,
-    h = 480;
-  const [mapErr, setMapErr] = useState(false);
-  const [_mInit] = useState(() => {
-    setTimeout(() => {
-      fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r => {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      }).then(t => {
-        setGD(topoFeature(t, t.objects.countries).features.filter(f => EU_IDS.has(String(f.id))));
-      }).catch(() => {
-        setMapErr(true);
-      });
-    }, 0);
-    return 1;
+  const mapRef = useRef(null);
+  const mapInst = useRef(null);
+  const layersRef = useRef({
+    routes: [],
+    cities: [],
+    unsel: [],
+    atts: [],
+    labels: []
   });
-  const proj = useMemo(() => {
-    const pts = rc.length > 1 ? rc : [C.find(c => c.id === "wien")];
-    const la = pts.map(p => p.lat),
-      lo = pts.map(p => p.lng);
-    const cL = (Math.min(...la) + Math.max(...la)) / 2,
-      cO = (Math.min(...lo) + Math.max(...lo)) / 2;
-    const sp = Math.max(Math.max(...la) - Math.min(...la), (Math.max(...lo) - Math.min(...lo)) * .65, 3);
-    return d3.geoMercator().center([cO, cL]).scale(Math.min(w, h) / sp * (28 + zoom * 7)).translate([w / 2, h / 2]);
-  }, [rc, zoom]);
-  const pg = useMemo(() => d3.geoPath().projection(proj), [proj]);
-  const pj = useCallback((la, lo) => {
-    const p = proj([lo, la]);
-    return p ? {
-      x: p[0],
-      y: p[1]
-    } : {
-      x: 0,
-      y: 0
-    };
-  }, [proj]);
-  const segs = [];
-  for (let i = 0; i < rc.length - 1; i++) {
-    const a = pj(rc[i].lat, rc[i].lng),
-      b = pj(rc[i + 1].lat, rc[i + 1].lng);
-    const cn = getConn(rc[i].id, rc[i + 1].id);
-    segs.push({
-      ...a,
-      x2: b.x,
-      y2: b.y,
-      t: cn === null || cn === void 0 ? void 0 : cn.h,
-      tp: (cn === null || cn === void 0 ? void 0 : cn.t) || 0,
-      i
+  useEffect(() => {
+    if (!mapRef.current || mapInst.current) return;
+    const m = L.map(mapRef.current, {
+      zoomControl: true,
+      attributionControl: true,
+      scrollWheelZoom: true,
+      dragging: true,
+      touchZoom: true
     });
-  }
-  return /*#__PURE__*/React.createElement("svg", {
-    viewBox: `0 0 ${w} ${h}`,
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+      maxZoom: 18,
+      minZoom: 3
+    }).addTo(m);
+    m.setView([48.5, 11], 5);
+    mapInst.current = m;
+    return () => {
+      m.remove();
+      mapInst.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const m = mapInst.current;
+    if (!m) return;
+    const lr = layersRef.current;
+    lr.routes.forEach(l => m.removeLayer(l));
+    lr.routes = [];
+    lr.cities.forEach(l => m.removeLayer(l));
+    lr.cities = [];
+    lr.unsel.forEach(l => m.removeLayer(l));
+    lr.unsel = [];
+    lr.atts.forEach(l => m.removeLayer(l));
+    lr.atts = [];
+    lr.labels.forEach(l => m.removeLayer(l));
+    lr.labels = [];
+    /* Umarkerte byar */
+    const rcIds = new Set(rc.map(c => c.id));
+    C.filter(c => !rcIds.has(c.id)).forEach(c => {
+      const cm = L.circleMarker([c.lat, c.lng], {
+        radius: 3,
+        fillColor: "#bbb",
+        fillOpacity: .35,
+        stroke: false,
+        bubblingMouseEvents: false
+      }).on("click", () => onAdd(c.id));
+      cm.bindTooltip(c.n, {
+        permanent: false,
+        direction: "top",
+        className: "map-tt"
+      });
+      cm.addTo(m);
+      lr.unsel.push(cm);
+    });
+    /* Ruteliner */
+    for (let i = 0; i < rc.length - 1; i++) {
+      const cn = getConn(rc[i].id, rc[i + 1].id);
+      const tp = (cn === null || cn === void 0 ? void 0 : cn.t) || 0;
+      const col = TCOL[tp];
+      const isSel = selLeg === i;
+      const pts = [[rc[i].lat, rc[i].lng], [rc[i + 1].lat, rc[i + 1].lng]];
+      const bg = L.polyline(pts, {
+        color: col,
+        weight: isSel ? 10 : 6,
+        opacity: isSel ? .3 : .12,
+        lineCap: "round",
+        bubblingMouseEvents: false
+      }).on("click", () => onLine(i));
+      bg.addTo(m);
+      lr.routes.push(bg);
+      const dash = tp === 2 ? "8 6" : tp === 4 ? "10 4" : null;
+      const fg = L.polyline(pts, {
+        color: col,
+        weight: tp >= 1 ? 3.5 : 2.5,
+        opacity: .85,
+        lineCap: "round",
+        dashArray: dash,
+        bubblingMouseEvents: false
+      }).on("click", () => onLine(i));
+      fg.addTo(m);
+      lr.routes.push(fg);
+      if (cn !== null && cn !== void 0 && cn.h) {
+        const mid = [(rc[i].lat + rc[i + 1].lat) / 2, (rc[i].lng + rc[i + 1].lng) / 2];
+        const lbl = L.marker(mid, {
+          icon: L.divIcon({
+            className: "map-seg-lbl",
+            html: "<span>" + cn.h + "t</span>",
+            iconSize: [30, 14],
+            iconAnchor: [15, 7]
+          }),
+          interactive: false
+        });
+        lbl.addTo(m);
+        lr.labels.push(lbl);
+      }
+    }
+    /* Attraksjonar */
+    if (showA) {
+      const ns = new Set(rc.map(c => c.n));
+      ATT.filter(a => ns.has(a.ci) && (!aF.length || aF.includes(a.ty))).forEach(a => {
+        var _ATYPES$find;
+        const tc = ((_ATYPES$find = ATYPES.find(t => t.k === a.ty)) === null || _ATYPES$find === void 0 ? void 0 : _ATYPES$find.c) || "#888";
+        const isSA = (sA === null || sA === void 0 ? void 0 : sA.id) === a.id;
+        const am = L.circleMarker([a.lat, a.lng], {
+          radius: isSA ? 7 : 4,
+          fillColor: tc,
+          fillOpacity: 1,
+          color: "white",
+          weight: 1.5,
+          bubblingMouseEvents: false
+        }).on("click", () => onSA(a));
+        am.bindTooltip(a.n, {
+          permanent: false,
+          direction: "top"
+        });
+        am.addTo(m);
+        lr.atts.push(am);
+      });
+    }
+    /* Byar i rute */
+    rc.forEach((c, i) => {
+      const iS = selId === c.id;
+      const col = c.id === sC ? COL.s : c.id === eC ? COL.e : COL.m;
+      const r = iS ? 12 : 8;
+      const isVis = visited === null || visited === void 0 ? void 0 : visited.has(c.id);
+      if (isVis && !iS) {
+        const vr = L.circleMarker([c.lat, c.lng], {
+          radius: r + 5,
+          fillColor: "transparent",
+          fillOpacity: 0,
+          color: "#22c55e",
+          weight: 2.5,
+          opacity: .6,
+          bubblingMouseEvents: false,
+          interactive: false
+        });
+        vr.addTo(m);
+        lr.cities.push(vr);
+      }
+      if (iS) {
+        const sr = L.circleMarker([c.lat, c.lng], {
+          radius: r + 6,
+          fillColor: "transparent",
+          fillOpacity: 0,
+          color: col,
+          weight: 1.5,
+          opacity: .4,
+          bubblingMouseEvents: false,
+          interactive: false
+        });
+        sr.addTo(m);
+        lr.cities.push(sr);
+      }
+      const bg2 = L.circleMarker([c.lat, c.lng], {
+        radius: r + 2,
+        fillColor: "white",
+        fillOpacity: 1,
+        stroke: false,
+        bubblingMouseEvents: false,
+        interactive: false
+      });
+      bg2.addTo(m);
+      lr.cities.push(bg2);
+      const cm2 = L.circleMarker([c.lat, c.lng], {
+        radius: r,
+        fillColor: col,
+        fillOpacity: 1,
+        stroke: false,
+        bubblingMouseEvents: false
+      }).on("click", () => onSel(c.id));
+      cm2.addTo(m);
+      lr.cities.push(cm2);
+      let labelHtml = "<b>" + (i + 1) + "</b><br/><span class='map-city-name'>" + c.n + (c.ap ? " ✈" : "") + "</span>";
+      if (cTime[i] != null) labelHtml += "<br/><span class='map-city-time'>⏱" + cTime[i] + "t</span>";
+      const icon = L.divIcon({
+        className: "map-city-lbl",
+        html: labelHtml,
+        iconSize: [60, 36],
+        iconAnchor: [30, r + 20]
+      });
+      const lm = L.marker([c.lat, c.lng], {
+        icon: icon,
+        interactive: false
+      });
+      lm.addTo(m);
+      lr.labels.push(lm);
+    });
+    /* Zoom til rute */
+    if (rc.length > 1) {
+      const bounds = L.latLngBounds(rc.map(c => [c.lat, c.lng]));
+      m.fitBounds(bounds.pad(0.15));
+    } else if (rc.length === 1) {
+      m.setView([rc[0].lat, rc[0].lng], 8);
+    }
+  });
+  return /*#__PURE__*/React.createElement("div", {
+    ref: mapRef,
     style: {
       width: "100%",
-      height: "auto",
-      display: "block",
-      background: "#b8d0e4",
-      borderRadius: 8
+      height: Math.max(300, Math.min(500, window.innerHeight * .5)),
+      borderRadius: 8,
+      overflow: "hidden"
     }
-  }, gD ? gD.map((f, i) => {
-    const d = pg(f);
-    return d ? /*#__PURE__*/React.createElement("path", {
-      key: f.id || i,
-      d: d,
-      fill: "#e6ebe0",
-      stroke: "#b0b8a8",
-      strokeWidth: .5
-    }) : null;
-  }) : mapErr ? /*#__PURE__*/React.createElement("text", {
-    x: w / 2,
-    y: h / 2,
-    textAnchor: "middle",
-    fill: "#888",
-    fontSize: 10
-  }, "Kart utilgjengeleg \u2014 ruta visast framleis") : /*#__PURE__*/React.createElement("text", {
-    x: w / 2,
-    y: h / 2,
-    textAnchor: "middle",
-    fill: "#888",
-    fontSize: 11
-  }, "Lastar kart..."), C.filter(c => !rc.find(r => r.id === c.id)).map(c => {
-    const p = pj(c.lat, c.lng);
-    if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) return null;
-    return /*#__PURE__*/React.createElement("g", {
-      key: "u" + c.id,
-      onClick: e => {
-        e.stopPropagation();
-        onAdd(c.id);
-      },
-      style: {
-        cursor: "pointer"
-      }
-    }, /*#__PURE__*/React.createElement("circle", {
-      cx: p.x,
-      cy: p.y,
-      r: 3,
-      fill: "#bbb",
-      opacity: .35
-    }), /*#__PURE__*/React.createElement("text", {
-      x: p.x,
-      y: p.y - 5,
-      textAnchor: "middle",
-      fill: "#aaa",
-      fontSize: 5,
-      style: {
-        userSelect: "none",
-        paintOrder: "stroke",
-        stroke: "#e6ebe0",
-        strokeWidth: 1.5
-      }
-    }, c.n));
-  }), segs.map((s, i) => {
-    const col = TCOL[s.tp];
-    const dash = s.tp === 2 ? "4 3" : s.tp === 4 ? "6 2" : "none";
-    const isSel = selLeg === i;
-    return /*#__PURE__*/React.createElement("g", {
-      key: i,
-      onClick: e => {
-        e.stopPropagation();
-        onLine(i);
-      },
-      style: {
-        cursor: "pointer"
-      }
-    }, /*#__PURE__*/React.createElement("line", {
-      x1: s.x,
-      y1: s.y,
-      x2: s.x2,
-      y2: s.y2,
-      stroke: col,
-      strokeWidth: isSel ? 8 : 5,
-      strokeOpacity: isSel ? .3 : .12,
-      strokeLinecap: "round"
-    }), /*#__PURE__*/React.createElement("line", {
-      x1: s.x,
-      y1: s.y,
-      x2: s.x2,
-      y2: s.y2,
-      stroke: col,
-      strokeWidth: s.tp >= 1 ? 3 : 2,
-      strokeOpacity: .85,
-      strokeLinecap: "round",
-      strokeDasharray: dash
-    }), s.t && /*#__PURE__*/React.createElement("text", {
-      x: (s.x + s.x2) / 2,
-      y: (s.y + s.y2) / 2 - 5,
-      textAnchor: "middle",
-      fontSize: 6,
-      fill: "#555",
-      fontWeight: 600,
-      style: {
-        paintOrder: "stroke",
-        stroke: "#e6ebe0",
-        strokeWidth: 2
-      }
-    }, s.t, "t"));
-  }), showA && (() => {
-    const ns = new Set(rc.map(c => c.n));
-    return ATT.filter(a => ns.has(a.ci) && (!aF.length || aF.includes(a.ty))).map(a => {
-      var _ATYPES$find;
-      const p = pj(a.lat, a.lng);
-      const tc = ((_ATYPES$find = ATYPES.find(t => t.k === a.ty)) === null || _ATYPES$find === void 0 ? void 0 : _ATYPES$find.c) || "#888";
-      return /*#__PURE__*/React.createElement("g", {
-        key: a.id,
-        onClick: e => {
-          e.stopPropagation();
-          onSA(a);
-        },
-        style: {
-          cursor: "pointer"
-        }
-      }, (sA === null || sA === void 0 ? void 0 : sA.id) === a.id && /*#__PURE__*/React.createElement("circle", {
-        cx: p.x,
-        cy: p.y,
-        r: 8,
-        fill: "none",
-        stroke: tc,
-        strokeWidth: 1.5,
-        opacity: .5
-      }), /*#__PURE__*/React.createElement("circle", {
-        cx: p.x,
-        cy: p.y,
-        r: 4,
-        fill: "white",
-        stroke: tc,
-        strokeWidth: 1.5
-      }), /*#__PURE__*/React.createElement("circle", {
-        cx: p.x,
-        cy: p.y,
-        r: 2,
-        fill: tc
-      }));
-    });
-  })(), rc.map((c, i) => {
-    const p = pj(c.lat, c.lng);
-    const iS = selId === c.id;
-    const col = c.id === sC ? COL.s : c.id === eC ? COL.e : COL.m;
-    const r = iS ? 10 : 6.5;
-    const isVis = visited === null || visited === void 0 ? void 0 : visited.has(c.id);
-    return /*#__PURE__*/React.createElement("g", {
-      key: c.id + i,
-      onClick: e => {
-        e.stopPropagation();
-        onSel(c.id);
-      },
-      style: {
-        cursor: "pointer"
-      }
-    }, isVis && !iS && /*#__PURE__*/React.createElement("circle", {
-      cx: p.x,
-      cy: p.y,
-      r: r + 4,
-      fill: "none",
-      stroke: "#22c55e",
-      strokeWidth: 2,
-      opacity: .6
-    }), iS && /*#__PURE__*/React.createElement("circle", {
-      cx: p.x,
-      cy: p.y,
-      r: r + 5,
-      fill: "none",
-      stroke: col,
-      strokeWidth: 1.5,
-      opacity: .4
-    }), /*#__PURE__*/React.createElement("circle", {
-      cx: p.x,
-      cy: p.y,
-      r: r + 1.5,
-      fill: "white"
-    }), /*#__PURE__*/React.createElement("circle", {
-      cx: p.x,
-      cy: p.y,
-      r: r,
-      fill: col
-    }), /*#__PURE__*/React.createElement("text", {
-      x: p.x,
-      y: p.y + .5,
-      textAnchor: "middle",
-      dominantBaseline: "central",
-      fill: "white",
-      fontSize: r > 7 ? 8 : 6.5,
-      fontWeight: 700,
-      style: {
-        userSelect: "none"
-      }
-    }, i + 1), /*#__PURE__*/React.createElement("text", {
-      x: p.x,
-      y: p.y - r - 3.5,
-      textAnchor: "middle",
-      fill: "#1a1a2e",
-      fontSize: 7,
-      fontWeight: 700,
-      style: {
-        userSelect: "none",
-        paintOrder: "stroke",
-        stroke: "#e6ebe0",
-        strokeWidth: 2.5
-      }
-    }, c.n, c.ap ? " ✈" : ""), cTime[i] != null && /*#__PURE__*/React.createElement("text", {
-      x: p.x,
-      y: p.y + r + 9,
-      textAnchor: "middle",
-      fill: "#1b7d3a",
-      fontSize: 6.5,
-      fontWeight: 700,
-      style: {
-        userSelect: "none",
-        paintOrder: "stroke",
-        stroke: "#e6ebe0",
-        strokeWidth: 2.5
-      }
-    }, "\u23F1", cTime[i], "t"));
-  }));
+  });
 }
 /* ═══ APP ═══ */
 const EMPTY = {
