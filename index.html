@@ -411,6 +411,44 @@ function MapView({
     atts: [],
     labels: []
   });
+  const railCacheRef = useRef({});
+  /* Hent jernbanerute frå OpenRailRouting (GraphHopper-basert demo-API) */
+  const fetchRailRoute = useCallback(async (lat1, lng1, lat2, lng2) => {
+    const key = lat1 + "," + lng1 + "-" + lat2 + "," + lng2;
+    if (railCacheRef.current[key]) return railCacheRef.current[key];
+    /* Sjekk sessionStorage for å unngå API-kall på nytt ved re-render */
+    try {
+      const cached = sessionStorage.getItem("rr-" + key);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        railCacheRef.current[key] = parsed;
+        return parsed;
+      }
+    } catch (e) {}
+    try {
+      var _data$paths;
+      const url = "https://routing.openrailrouting.org/route?point=" + lat1 + "," + lng1 + "&point=" + lat2 + "," + lng2 + "&profile=rail&points_encoded=false&type=json";
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch(url, {
+        signal: ctrl.signal
+      });
+      clearTimeout(tid);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const coords = data === null || data === void 0 || (_data$paths = data.paths) === null || _data$paths === void 0 || (_data$paths = _data$paths[0]) === null || _data$paths === void 0 || (_data$paths = _data$paths.points) === null || _data$paths === void 0 ? void 0 : _data$paths.coordinates;
+      if (!coords || !coords.length) return null;
+      /* API gjev [lng,lat] — me treng [lat,lng] for Leaflet */
+      const pts = coords.map(c => [c[1], c[0]]);
+      railCacheRef.current[key] = pts;
+      try {
+        sessionStorage.setItem("rr-" + key, JSON.stringify(pts));
+      } catch (e) {}
+      return pts;
+    } catch (e) {
+      return null;
+    }
+  }, []);
   const TILES = {
     osm: {
       url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -521,20 +559,15 @@ function MapView({
       cm.addTo(m);
       lr.unsel.push(cm);
     });
-    /* Ruteliner */
-    for (let i = 0; i < rc.length - 1; i++) {
-      const cn = getConn(rc[i].id, rc[i + 1].id);
-      const tp = (cn === null || cn === void 0 ? void 0 : cn.t) || 0;
-      const col = TCOL[tp];
-      const isSel = selLeg === i;
-      const pts = [[rc[i].lat, rc[i].lng], [rc[i + 1].lat, rc[i + 1].lng]];
+    /* Ruteliner — teikn rette linjer fyrst, prøv jernbaneruting asynkront */
+    const drawLeg = (pts, col, isSel, tp, idx) => {
       const bg = L.polyline(pts, {
         color: col,
         weight: isSel ? 10 : 6,
         opacity: isSel ? .3 : .12,
         lineCap: "round",
         bubblingMouseEvents: false
-      }).on("click", () => onLine(i));
+      }).on("click", () => onLine(idx));
       bg.addTo(m);
       lr.routes.push(bg);
       const dash = tp === 2 ? "8 6" : tp === 4 ? "10 4" : null;
@@ -545,9 +578,31 @@ function MapView({
         lineCap: "round",
         dashArray: dash,
         bubblingMouseEvents: false
-      }).on("click", () => onLine(i));
+      }).on("click", () => onLine(idx));
       fg.addTo(m);
       lr.routes.push(fg);
+      return {
+        bg,
+        fg
+      };
+    };
+    const legData = [];
+    for (let i = 0; i < rc.length - 1; i++) {
+      const cn = getConn(rc[i].id, rc[i + 1].id);
+      const tp = (cn === null || cn === void 0 ? void 0 : cn.t) || 0;
+      const col = TCOL[tp];
+      const isSel = selLeg === i;
+      const pts = [[rc[i].lat, rc[i].lng], [rc[i + 1].lat, rc[i + 1].lng]];
+      const leg = drawLeg(pts, col, isSel, tp, i);
+      legData.push({
+        i,
+        leg,
+        col,
+        isSel,
+        tp,
+        c1: rc[i],
+        c2: rc[i + 1]
+      });
       if (cn !== null && cn !== void 0 && cn.h) {
         const mid = [(rc[i].lat + rc[i + 1].lat) / 2, (rc[i].lng + rc[i + 1].lng) / 2];
         const lbl = L.marker(mid, {
@@ -563,6 +618,22 @@ function MapView({
         lr.labels.push(lbl);
       }
     }
+    /* Asynkron jernbaneruting — erstatt rette linjer med kurvete */
+    mapInst.current._railFetchId = (mapInst.current._railFetchId || 0) + 1;
+    const fetchId = mapInst.current._railFetchId;
+    (async () => {
+      for (const ld of legData) {
+        var _mapInst$current, _mapInst$current2;
+        if (((_mapInst$current = mapInst.current) === null || _mapInst$current === void 0 ? void 0 : _mapInst$current._railFetchId) !== fetchId) return; /* avbryt om ny render */
+        const railPts = await fetchRailRoute(ld.c1.lat, ld.c1.lng, ld.c2.lat, ld.c2.lng);
+        if (!railPts || ((_mapInst$current2 = mapInst.current) === null || _mapInst$current2 === void 0 ? void 0 : _mapInst$current2._railFetchId) !== fetchId) continue;
+        /* Erstatt linjene med kurvete */
+        try {
+          ld.leg.bg.setLatLngs(railPts);
+          ld.leg.fg.setLatLngs(railPts);
+        } catch (e) {}
+      }
+    })();
     /* Attraksjonar */
     if (showA) {
       const ns = new Set(rc.map(c => c.n));
