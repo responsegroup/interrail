@@ -397,10 +397,13 @@ function MapView({
   onAdd,
   onLine,
   selLeg,
-  visited
+  visited,
+  mapStyle
 }) {
   const mapRef = useRef(null);
   const mapInst = useRef(null);
+  const tileRef = useRef(null);
+  const railRef = useRef(null);
   const layersRef = useRef({
     routes: [],
     cities: [],
@@ -408,6 +411,20 @@ function MapView({
     atts: [],
     labels: []
   });
+  const TILES = {
+    osm: {
+      url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+    },
+    rail: {
+      url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+    },
+    enkel: {
+      url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a>'
+    }
+  };
   useEffect(() => {
     if (!mapRef.current || mapInst.current) return;
     const m = L.map(mapRef.current, {
@@ -417,18 +434,56 @@ function MapView({
       dragging: true,
       touchZoom: true
     });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+    const t = TILES[mapStyle || "osm"];
+    tileRef.current = L.tileLayer(t.url, {
+      attribution: t.attr,
       maxZoom: 18,
       minZoom: 3
     }).addTo(m);
+    if (mapStyle === "rail") {
+      railRef.current = L.tileLayer("https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", {
+        attribution: '© <a href="https://www.openrailwaymap.org">OpenRailwayMap</a>',
+        maxZoom: 18,
+        minZoom: 3,
+        opacity: .7
+      }).addTo(m);
+    }
     m.setView([48.5, 11], 5);
     mapInst.current = m;
     return () => {
       m.remove();
       mapInst.current = null;
+      tileRef.current = null;
+      railRef.current = null;
     };
   }, []);
+  useEffect(() => {
+    const m = mapInst.current;
+    if (!m) return;
+    if (tileRef.current) {
+      m.removeLayer(tileRef.current);
+    }
+    if (railRef.current) {
+      m.removeLayer(railRef.current);
+      railRef.current = null;
+    }
+    const t = TILES[mapStyle || "osm"];
+    tileRef.current = L.tileLayer(t.url, {
+      attribution: t.attr,
+      maxZoom: 18,
+      minZoom: 3
+    }).addTo(m);
+    if (mapStyle === "rail") {
+      railRef.current = L.tileLayer("https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", {
+        attribution: '© <a href="https://www.openrailwaymap.org">OpenRailwayMap</a>',
+        maxZoom: 18,
+        minZoom: 3,
+        opacity: .7
+      }).addTo(m);
+    }
+    // Flytt tile-lag bak andre lag
+    tileRef.current.bringToBack();
+  }, [mapStyle]);
   useEffect(() => {
     const m = mapInst.current;
     if (!m) return;
@@ -761,6 +816,19 @@ function App() {
   const [tab, setTab] = useState("route");
   const [selC, setSelC] = useState(null);
   const [zoom, setZoom] = useState(0);
+  const [mapStyle, setMapStyle] = useState(() => {
+    try {
+      return localStorage.getItem("ir-mapstyle") || "osm";
+    } catch (e) {
+      return "osm";
+    }
+  });
+  const changeMapStyle = s => {
+    setMapStyle(s);
+    try {
+      localStorage.setItem("ir-mapstyle", s);
+    } catch (e) {}
+  };
   const [showA, setShowA] = useState(false);
   const [aF, setAF] = useState([]);
   const [sA, setSA] = useState(null);
@@ -1083,21 +1151,28 @@ function App() {
       display: "flex",
       gap: 4,
       marginBottom: 6,
-      alignItems: "center"
+      alignItems: "center",
+      flexWrap: "wrap"
     }
-  }, ["+", "−", "⟲"].map((l, i) => /*#__PURE__*/React.createElement("button", {
-    key: l,
-    onClick: () => i === 0 ? setZoom(z => Math.min(z + 1, 5)) : i === 1 ? setZoom(z => Math.max(z - 1, -2)) : setZoom(0),
+  }, /*#__PURE__*/React.createElement("div", {
     style: {
-      padding: "4px 10px",
-      border: "1px solid #bbb",
-      borderRadius: 5,
-      background: "white",
-      cursor: "pointer",
-      fontWeight: 700,
-      fontSize: 13
+      display: "flex",
+      gap: 2
     }
-  }, l)), /*#__PURE__*/React.createElement("div", {
+  }, [["osm", "🗺️ OSM"], ["rail", "🚂 Jernbane"], ["enkel", "◻️ Enkel"]].map(([k, l]) => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    onClick: () => changeMapStyle(k),
+    style: {
+      padding: "3px 8px",
+      borderRadius: 6,
+      fontSize: 10,
+      fontWeight: 600,
+      cursor: "pointer",
+      border: `2px solid ${mapStyle === k ? "#c53d1b" : "#ddd"}`,
+      background: mapStyle === k ? "#fdf0ec" : "white",
+      color: mapStyle === k ? "#c53d1b" : "#666"
+    }
+  }, l))), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1
     }
@@ -1167,7 +1242,8 @@ function App() {
     onAdd: addC,
     onLine: i => setSelLeg(selLeg === i ? null : i),
     selLeg: selLeg,
-    visited: visited
+    visited: visited,
+    mapStyle: mapStyle
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
