@@ -385,7 +385,8 @@ function MapView({
   cTime,
   onAdd,
   onLine,
-  selLeg
+  selLeg,
+  visited
 }) {
   const [gD, setGD] = useState(null);
   const w = 720,
@@ -586,6 +587,7 @@ function MapView({
     const iS = selId === c.id;
     const col = c.id === sC ? COL.s : c.id === eC ? COL.e : COL.m;
     const r = iS ? 10 : 6.5;
+    const isVis = visited === null || visited === void 0 ? void 0 : visited.has(c.id);
     return /*#__PURE__*/React.createElement("g", {
       key: c.id + i,
       onClick: e => {
@@ -595,7 +597,15 @@ function MapView({
       style: {
         cursor: "pointer"
       }
-    }, iS && /*#__PURE__*/React.createElement("circle", {
+    }, isVis && !iS && /*#__PURE__*/React.createElement("circle", {
+      cx: p.x,
+      cy: p.y,
+      r: r + 4,
+      fill: "none",
+      stroke: "#22c55e",
+      strokeWidth: 2,
+      opacity: .6
+    }), iS && /*#__PURE__*/React.createElement("circle", {
       cx: p.x,
       cy: p.y,
       r: r + 5,
@@ -806,6 +816,26 @@ function App() {
   const [aF, setAF] = useState([]);
   const [sA, setSA] = useState(null);
   const [selLeg, setSelLeg] = useState(null);
+  const [search, setSearch] = useState("");
+  const [visited, setVisited] = useState(() => {
+    try {
+      const v = localStorage.getItem("ir-visited");
+      return v ? new Set(JSON.parse(v)) : new Set();
+    } catch (e) {
+      return new Set();
+    }
+  });
+  const toggleVisited = id => {
+    setVisited(prev => {
+      const ns = new Set(prev);
+      if (ns.has(id)) ns.delete(id);else ns.add(id);
+      try {
+        localStorage.setItem("ir-visited", JSON.stringify([...ns]));
+      } catch (e) {}
+      return ns;
+    });
+  };
+  const visitedCount = visited.size;
   const route = useMemo(() => {
     if (!sC || !eC) return [];
     let ids = [sC, ...stops.map(s => s.id), eC];
@@ -819,6 +849,7 @@ function App() {
     }
     return optimizeRoute(ids, sC, eC);
   }, [stops, sC, eC, mode]);
+  const visitedInRoute = route.filter(id => visited.has(id)).length;
   const {
     dayMap,
     clockMap,
@@ -1186,7 +1217,8 @@ function App() {
     cTime: cTime,
     onAdd: addC,
     onLine: i => setSelLeg(selLeg === i ? null : i),
-    selLeg: selLeg
+    selLeg: selLeg,
+    visited: visited
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
@@ -1317,38 +1349,100 @@ function App() {
       fontWeight: 700,
       cursor: "pointer"
     }
-  }, "\uD83D\uDDA8\uFE0F Reiseplan"))), tab === "cities" && /*#__PURE__*/React.createElement(React.Fragment, null, byCC.map(([fl, cs]) => /*#__PURE__*/React.createElement("div", {
-    key: fl,
-    style: card
-  }, /*#__PURE__*/React.createElement("div", {
+  }, "\uD83D\uDDA8\uFE0F Reiseplan"))), tab === "cities" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
-      fontWeight: 700,
-      marginBottom: 5
+      ...card,
+      padding: "8px 12px"
     }
-  }, fl, " (", cs.filter(c => stops.find(s => s.id === c.id)).length, "/", cs.length, ")"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("input", {
+    value: search,
+    onChange: e => setSearch(e.target.value),
+    placeholder: "\uD83D\uDD0D S\xF8k by, land eller severdighet...",
+    style: {
+      width: "100%",
+      padding: "8px 12px",
+      border: "1px solid #ddd",
+      borderRadius: 8,
+      fontSize: 12,
+      marginBottom: 6,
+      outline: "none"
+    }
+  }), visitedCount > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
-      flexWrap: "wrap",
-      gap: 3
+      alignItems: "center",
+      gap: 8,
+      marginTop: 2
     }
-  }, cs.map(c => {
-    const on = stops.find(s => s.id === c.id);
-    return /*#__PURE__*/React.createElement("button", {
-      key: c.id,
-      onClick: () => toggle(c.id),
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      height: 6,
+      background: "#e5e7e0",
+      borderRadius: 3,
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      height: "100%",
+      background: "#22c55e",
+      borderRadius: 3,
+      width: `${Math.round(visitedCount / C.length * 100)}%`
+    }
+  })), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 10,
+      color: "#555",
+      whiteSpace: "nowrap"
+    }
+  }, "\u2713 ", visitedCount, "/", C.length, " bes\xF8kt"))), byCC.map(([fl, cs]) => {
+    const filtered = cs.filter(c => !search || c.n.toLowerCase().includes(search.toLowerCase()) || c.f.includes(search) || c.no.toLowerCase().includes(search.toLowerCase()));
+    if (!filtered.length) return null;
+    return /*#__PURE__*/React.createElement("div", {
+      key: fl,
+      style: card
+    }, /*#__PURE__*/React.createElement("div", {
       style: {
-        padding: "3px 8px",
-        borderRadius: 12,
-        fontSize: 10,
-        fontWeight: 600,
-        cursor: "pointer",
-        border: `1px solid ${on ? "#c53d1b" : "#ccc"}`,
-        background: on ? "#fdf0ec" : "white",
-        color: on ? "#c53d1b" : "#666"
+        fontSize: 12,
+        fontWeight: 700,
+        marginBottom: 5
       }
-    }, c.n, c.ap ? " ✈" : "", on ? " ✓" : "");
-  }))))), tab === "route" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    }, fl, " (", filtered.filter(c => stops.find(s => s.id === c.id)).length, "/", filtered.length, ")"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 3
+      }
+    }, filtered.map(c => {
+      const on = stops.find(s => s.id === c.id);
+      const vis = visited.has(c.id);
+      return /*#__PURE__*/React.createElement("button", {
+        key: c.id,
+        onClick: () => toggle(c.id),
+        onContextMenu: e => {
+          e.preventDefault();
+          toggleVisited(c.id);
+        },
+        style: {
+          padding: "3px 8px",
+          borderRadius: 12,
+          fontSize: 10,
+          fontWeight: 600,
+          cursor: "pointer",
+          border: `1px solid ${on ? "#c53d1b" : vis ? "#22c55e" : "#ccc"}`,
+          background: on ? "#fdf0ec" : vis ? "#e8f5e9" : "white",
+          color: on ? "#c53d1b" : vis ? "#16a34a" : "#666"
+        }
+      }, vis ? "✓ " : "", c.n, c.ap ? " ✈" : "", on && !vis ? " ●" : "");
+    })));
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: "#aaa",
+      textAlign: "center",
+      padding: 4
+    }
+  }, "Klikk = legg til rute \xB7 H\xF8greklikk = merk bes\xF8kt")), tab === "route" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: card
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -2015,8 +2109,11 @@ function App() {
     })));
   })())));
 }
-const root = ReactDOM.createRoot(document.getElementById('root'));
+const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(React.createElement(App));
+
+</script>
+<script>
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
 </body>
