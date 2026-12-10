@@ -411,38 +411,37 @@ function MapView({
     atts: [],
     labels: []
   });
-  const railCacheRef = useRef({});
-  /* Hent jernbanerute frå OpenRailRouting (GraphHopper-basert demo-API) */
-  const fetchRailRoute = useCallback(async (lat1, lng1, lat2, lng2) => {
+  const routeCacheRef = useRef({});
+  /* Hent rutegeometri frå OSRM demo-API (open source, CORS-støtte) */
+  const fetchRouteGeom = useCallback(async (lat1, lng1, lat2, lng2) => {
     const key = lat1 + "," + lng1 + "-" + lat2 + "," + lng2;
-    if (railCacheRef.current[key]) return railCacheRef.current[key];
-    /* Sjekk sessionStorage for å unngå API-kall på nytt ved re-render */
+    if (routeCacheRef.current[key]) return routeCacheRef.current[key];
     try {
-      const cached = sessionStorage.getItem("rr-" + key);
+      const cached = sessionStorage.getItem("rg-" + key);
       if (cached) {
         const parsed = JSON.parse(cached);
-        railCacheRef.current[key] = parsed;
+        routeCacheRef.current[key] = parsed;
         return parsed;
       }
     } catch (e) {}
     try {
-      var _data$paths;
-      const url = "https://routing.openrailrouting.org/route?point=" + lat1 + "," + lng1 + "&point=" + lat2 + "," + lng2 + "&profile=rail&points_encoded=false&type=json";
+      var _data$routes;
+      const url = "https://router.project-osrm.org/route/v1/driving/" + lng1 + "," + lat1 + ";" + lng2 + "," + lat2 + "?overview=full&geometries=geojson";
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 5000);
+      const tid = setTimeout(() => ctrl.abort(), 6000);
       const res = await fetch(url, {
         signal: ctrl.signal
       });
       clearTimeout(tid);
       if (!res.ok) return null;
       const data = await res.json();
-      const coords = data === null || data === void 0 || (_data$paths = data.paths) === null || _data$paths === void 0 || (_data$paths = _data$paths[0]) === null || _data$paths === void 0 || (_data$paths = _data$paths.points) === null || _data$paths === void 0 ? void 0 : _data$paths.coordinates;
-      if (!coords || !coords.length) return null;
-      /* API gjev [lng,lat] — me treng [lat,lng] for Leaflet */
+      const coords = data === null || data === void 0 || (_data$routes = data.routes) === null || _data$routes === void 0 || (_data$routes = _data$routes[0]) === null || _data$routes === void 0 || (_data$routes = _data$routes.geometry) === null || _data$routes === void 0 ? void 0 : _data$routes.coordinates;
+      if (!coords || coords.length < 2) return null;
+      /* OSRM gjev [lng,lat] — me treng [lat,lng] for Leaflet */
       const pts = coords.map(c => [c[1], c[0]]);
-      railCacheRef.current[key] = pts;
+      routeCacheRef.current[key] = pts;
       try {
-        sessionStorage.setItem("rr-" + key, JSON.stringify(pts));
+        sessionStorage.setItem("rg-" + key, JSON.stringify(pts));
       } catch (e) {}
       return pts;
     } catch (e) {
@@ -459,7 +458,7 @@ function MapView({
       attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>'
     },
     enkel: {
-      url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+      url: "https://cartodb-basemaps-{s}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png",
       attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a>',
       sub: "abcd"
     }
@@ -618,19 +617,18 @@ function MapView({
         lr.labels.push(lbl);
       }
     }
-    /* Asynkron jernbaneruting — erstatt rette linjer med kurvete */
-    mapInst.current._railFetchId = (mapInst.current._railFetchId || 0) + 1;
-    const fetchId = mapInst.current._railFetchId;
+    /* Asynkron rutegeometri — erstatt rette linjer med kurvete (OSRM) */
+    mapInst.current._routeFetchId = (mapInst.current._routeFetchId || 0) + 1;
+    const fetchId = mapInst.current._routeFetchId;
     (async () => {
       for (const ld of legData) {
         var _mapInst$current, _mapInst$current2;
-        if (((_mapInst$current = mapInst.current) === null || _mapInst$current === void 0 ? void 0 : _mapInst$current._railFetchId) !== fetchId) return; /* avbryt om ny render */
-        const railPts = await fetchRailRoute(ld.c1.lat, ld.c1.lng, ld.c2.lat, ld.c2.lng);
-        if (!railPts || ((_mapInst$current2 = mapInst.current) === null || _mapInst$current2 === void 0 ? void 0 : _mapInst$current2._railFetchId) !== fetchId) continue;
-        /* Erstatt linjene med kurvete */
+        if (((_mapInst$current = mapInst.current) === null || _mapInst$current === void 0 ? void 0 : _mapInst$current._routeFetchId) !== fetchId) return;
+        const geom = await fetchRouteGeom(ld.c1.lat, ld.c1.lng, ld.c2.lat, ld.c2.lng);
+        if (!geom || ((_mapInst$current2 = mapInst.current) === null || _mapInst$current2 === void 0 ? void 0 : _mapInst$current2._routeFetchId) !== fetchId) continue;
         try {
-          ld.leg.bg.setLatLngs(railPts);
-          ld.leg.fg.setLatLngs(railPts);
+          ld.leg.bg.setLatLngs(geom);
+          ld.leg.fg.setLatLngs(geom);
         } catch (e) {}
       }
     })();
