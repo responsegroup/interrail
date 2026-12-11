@@ -426,34 +426,41 @@ function MapView({
       }
     } catch (e) {}
     try {
-      var _data$features, _data$features2;
       /* BRouter med rail-profil — same API som gpx.studio bruker */
-      const url = "https://brouter.de/brouter?lonlats=" + lng1 + "," + lat1 + "|" + lng2 + "," + lat2 + "&profile=rail&alternativeidx=0&format=geojson";
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 8000);
-      const res = await fetch(url, {
-        signal: ctrl.signal
-      });
-      clearTimeout(tid);
-      if (!res.ok) {
-        console.warn("[Rail] BRouter feil status:", res.status);
-        return null;
+      const profiles = ["rail", "trekking"];
+      for (const prof of profiles) {
+        try {
+          var _data$features;
+          const url = "https://brouter.de/brouter?lonlats=" + lng1 + "," + lat1 + "|" + lng2 + "," + lat2 + "&profile=" + prof + "&alternativeidx=0&format=geojson";
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 8000);
+          const res = await fetch(url, {
+            signal: ctrl.signal
+          });
+          clearTimeout(tid);
+          if (!res.ok) {
+            console.warn("[Rail] BRouter", prof, "feil status:", res.status);
+            continue;
+          }
+          const data = await res.json();
+          const coords = data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 || (_data$features = _data$features[0]) === null || _data$features === void 0 || (_data$features = _data$features.geometry) === null || _data$features === void 0 ? void 0 : _data$features.coordinates;
+          if (!coords || coords.length < 2) {
+            console.warn("[Rail] Ingen koordinatar for", prof);
+            continue;
+          }
+          /* BRouter GeoJSON gjev [lng,lat] — me treng [lat,lng] for Leaflet */
+          const pts = coords.map(c => [c[1], c[0]]);
+          routeCacheRef.current[key] = pts;
+          try {
+            sessionStorage.setItem("br-" + key, JSON.stringify(pts));
+          } catch (e) {}
+          console.log("[Rail] Rute funnen med", prof, ":", pts.length, "punkt");
+          return pts;
+        } catch (e2) {
+          console.warn("[Rail] BRouter", prof, "feil:", e2.message);
+        }
       }
-      const data = await res.json();
-      console.log("[Rail] BRouter svar for", key, ":", data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 ? void 0 : _data$features.length, "features");
-      const coords = data === null || data === void 0 || (_data$features2 = data.features) === null || _data$features2 === void 0 || (_data$features2 = _data$features2[0]) === null || _data$features2 === void 0 || (_data$features2 = _data$features2.geometry) === null || _data$features2 === void 0 ? void 0 : _data$features2.coordinates;
-      if (!coords || coords.length < 2) {
-        console.warn("[Rail] Ingen koordinatar i svar");
-        return null;
-      }
-      /* BRouter GeoJSON gjev [lng,lat] — me treng [lat,lng] for Leaflet */
-      const pts = coords.map(c => [c[1], c[0]]);
-      routeCacheRef.current[key] = pts;
-      try {
-        sessionStorage.setItem("br-" + key, JSON.stringify(pts));
-      } catch (e) {}
-      console.log("[Rail] Jernbanerute funnen:", pts.length, "punkt");
-      return pts;
+      return null;
     } catch (e) {
       console.warn("[Rail] BRouter feil:", e.message);
       return null;
