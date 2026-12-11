@@ -413,56 +413,148 @@ function MapView({
     labels: []
   });
   const routeCacheRef = useRef({});
+  /* Jernbanestasjon-koordinatar — BRouter treng punkt nær sporet */
+  const STN = {
+    sion: [46.2276, 7.3592],
+    zermatt: [46.0243, 7.7486],
+    geneve: [46.2102, 6.1425],
+    montreux: [46.4349, 6.9107],
+    interlaken: [46.6908, 7.8694],
+    bern: [46.9490, 7.4395],
+    luzern: [47.0503, 8.3101],
+    zurich: [47.3783, 8.5401],
+    basel: [47.5476, 7.5897],
+    chur: [46.8534, 9.5295],
+    stmoritz: [46.4993, 9.8441],
+    lauterbrunnen: [46.5934, 7.9091],
+    wengen: [46.6069, 7.9224],
+    lugano: [46.0053, 8.9470],
+    locarno: [46.1702, 8.7968],
+    innsbruck: [47.2634, 11.4010],
+    salzburg: [47.8131, 13.0459],
+    linz: [48.2905, 14.2918],
+    wien: [48.1853, 16.3762],
+    graz: [47.0727, 15.4166],
+    klagenfurt: [46.6162, 14.3109],
+    villach: [46.6109, 13.8491],
+    munchen: [48.1403, 11.5600],
+    nurnberg: [49.4457, 11.0824],
+    stuttgart: [48.7838, 9.1818],
+    frankfurt: [50.1071, 8.6637],
+    koln: [50.9430, 6.9589],
+    dusseldorf: [51.2200, 6.7935],
+    hannover: [52.3771, 9.7417],
+    hamburg: [53.5530, 10.0069],
+    berlin: [52.5250, 13.3694],
+    dresden: [51.0404, 13.7322],
+    leipzig: [51.3461, 12.3822],
+    freiburg: [47.9975, 7.8417],
+    erfurt: [50.9726, 11.0387],
+    rostock: [54.0787, 12.1312],
+    bolzano: [46.4985, 11.3573],
+    verona: [45.4293, 10.9826],
+    venezia: [45.4413, 12.3209],
+    padova: [45.4178, 11.8800],
+    bologna: [44.5058, 11.3429],
+    firenze: [43.7764, 11.2479],
+    roma: [41.9009, 12.5017],
+    napoli: [40.8532, 14.2723],
+    milano: [45.4863, 9.2048],
+    torino: [45.0618, 7.6782],
+    trieste: [45.6568, 13.7682],
+    tirano: [46.2159, 10.1683],
+    ljubljana: [46.0589, 14.5100],
+    bled: [46.3613, 14.1583],
+    maribor: [46.5579, 15.6459],
+    zagreb: [45.8043, 15.9790],
+    split: [43.5086, 16.4423],
+    rijeka: [45.3281, 14.4432],
+    sarajevo: [43.8564, 18.3999],
+    budapest: [47.5003, 19.0839],
+    pecs: [46.0718, 18.2334],
+    bratislava: [48.1584, 17.1065],
+    zilina: [49.2219, 18.7399],
+    kosice: [48.7161, 21.2606],
+    poprad: [49.0564, 20.2969],
+    praha: [50.0831, 14.4349],
+    brno: [49.1904, 16.6128],
+    olomouc: [49.5953, 17.2794],
+    cesky_krumlov: [48.8129, 14.3221],
+    krakow: [50.0674, 19.9474],
+    warszawa: [52.2288, 21.0033],
+    wroclaw: [51.0987, 17.0369],
+    gdansk: [54.3561, 18.6447],
+    poznan: [52.4027, 16.9158],
+    amsterdam: [52.3791, 4.9003],
+    bruxelles: [50.8356, 4.3367],
+    paris: [48.8809, 2.3553],
+    strasbourg: [48.5853, 7.7347],
+    lyon: [45.7607, 4.8597],
+    marseille: [43.3025, 5.3804],
+    nice: [43.7045, 7.2619],
+    barcelona: [41.3793, 2.1399],
+    madrid: [40.4064, -3.6919],
+    kobenhavn: [55.6726, 12.5648],
+    aarhus: [56.1507, 10.2050],
+    stockholm: [59.3303, 18.0586],
+    goteborg: [57.7089, 11.9728],
+    malmo: [55.6090, 13.0007],
+    oslo: [59.9108, 10.7504],
+    bergen: [60.3908, 5.3334],
+    trondheim: [63.4367, 10.3989],
+    stavanger: [58.9699, 5.7333],
+    vilnius: [54.6704, 25.2846],
+    riga: [56.9471, 24.1137],
+    tallinn: [59.4408, 24.7372],
+    bucuresti: [44.4466, 26.0785],
+    beograd: [44.8065, 20.4631]
+  };
   /* Hent jernbanerute frå BRouter (open source, CORS-støtte, rail-profil) */
-  const fetchRouteGeom = useCallback(async (lat1, lng1, lat2, lng2) => {
-    const key = lat1 + "," + lng1 + "-" + lat2 + "," + lng2;
+  const fetchRouteGeom = useCallback(async (id1, id2, clat1, clng1, clat2, clng2) => {
+    const key = id1 + "-" + id2;
     if (routeCacheRef.current[key]) return routeCacheRef.current[key];
     try {
-      const cached = sessionStorage.getItem("br-" + key);
+      const cached = sessionStorage.getItem("bs-" + key);
       if (cached) {
         const parsed = JSON.parse(cached);
         routeCacheRef.current[key] = parsed;
         return parsed;
       }
     } catch (e) {}
+    /* Bruk stasjon-koordinatar for ruting, fall tilbake til bysentrum */
+    const s1 = STN[id1] || [clat1, clng1];
+    const s2 = STN[id2] || [clat2, clng2];
     try {
-      /* BRouter med rail-profil — same API som gpx.studio bruker */
-      const profiles = ["rail", "trekking"];
-      for (const prof of profiles) {
-        try {
-          var _data$features;
-          const url = "https://brouter.de/brouter?lonlats=" + lng1 + "," + lat1 + "|" + lng2 + "," + lat2 + "&profile=" + prof + "&alternativeidx=0&format=geojson";
-          const ctrl = new AbortController();
-          const tid = setTimeout(() => ctrl.abort(), 8000);
-          const res = await fetch(url, {
-            signal: ctrl.signal
-          });
-          clearTimeout(tid);
-          if (!res.ok) {
-            console.warn("[Rail] BRouter", prof, "feil status:", res.status);
-            continue;
-          }
-          const data = await res.json();
-          const coords = data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 || (_data$features = _data$features[0]) === null || _data$features === void 0 || (_data$features = _data$features.geometry) === null || _data$features === void 0 ? void 0 : _data$features.coordinates;
-          if (!coords || coords.length < 2) {
-            console.warn("[Rail] Ingen koordinatar for", prof);
-            continue;
-          }
-          /* BRouter GeoJSON gjev [lng,lat] — me treng [lat,lng] for Leaflet */
-          const pts = coords.map(c => [c[1], c[0]]);
-          routeCacheRef.current[key] = pts;
-          try {
-            sessionStorage.setItem("br-" + key, JSON.stringify(pts));
-          } catch (e) {}
-          console.log("[Rail] Rute funnen med", prof, ":", pts.length, "punkt");
-          return pts;
-        } catch (e2) {
-          console.warn("[Rail] BRouter", prof, "feil:", e2.message);
-        }
+      var _data$features;
+      const url = "https://brouter.de/brouter?lonlats=" + s1[1] + "," + s1[0] + "|" + s2[1] + "," + s2[0] + "&profile=rail&alternativeidx=0&format=geojson";
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 12000);
+      const res = await fetch(url, {
+        signal: ctrl.signal
+      });
+      clearTimeout(tid);
+      if (!res.ok) {
+        console.warn("[Rail] BRouter feil for", id1, "→", id2, "status:", res.status);
+        return null;
       }
-      return null;
+      const data = await res.json();
+      const coords = data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 || (_data$features = _data$features[0]) === null || _data$features === void 0 || (_data$features = _data$features.geometry) === null || _data$features === void 0 ? void 0 : _data$features.coordinates;
+      if (!coords || coords.length < 2) {
+        console.warn("[Rail] Ingen koordinatar for", id1, "→", id2);
+        return null;
+      }
+      /* BRouter GeoJSON gjev [lng,lat] — me treng [lat,lng] for Leaflet */
+      const pts = coords.map(c => [c[1], c[0]]);
+      /* Legg til bysentrum i kvar ende så linja treffer markøren */
+      const full = [[clat1, clng1], ...pts, [clat2, clng2]];
+      routeCacheRef.current[key] = full;
+      try {
+        sessionStorage.setItem("bs-" + key, JSON.stringify(full));
+      } catch (e) {}
+      console.log("[Rail] Jernbanerute", id1, "→", id2, ":", pts.length, "punkt");
+      return full;
     } catch (e) {
-      console.warn("[Rail] BRouter feil:", e.message);
+      console.warn("[Rail] BRouter feil:", id1, "→", id2, e.message);
       return null;
     }
   }, []);
@@ -644,7 +736,7 @@ function MapView({
       for (const ld of legData) {
         var _mapInst$current, _mapInst$current2;
         if (((_mapInst$current = mapInst.current) === null || _mapInst$current === void 0 ? void 0 : _mapInst$current._routeFetchId) !== fetchId) return;
-        const geom = await fetchRouteGeom(ld.c1.lat, ld.c1.lng, ld.c2.lat, ld.c2.lng);
+        const geom = await fetchRouteGeom(ld.c1.id, ld.c2.id, ld.c1.lat, ld.c1.lng, ld.c2.lat, ld.c2.lng);
         if (!geom || ((_mapInst$current2 = mapInst.current) === null || _mapInst$current2 === void 0 ? void 0 : _mapInst$current2._routeFetchId) !== fetchId) continue;
         try {
           ld.leg.bg.setLatLngs(geom);
