@@ -21,6 +21,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .map-city-time{font-size:9px;color:#1b7d3a}
 .map-seg-lbl span{font-size:10px;font-weight:700;color:#555;background:rgba(230,235,224,.85);padding:1px 4px;border-radius:4px;white-space:nowrap}
 .leaflet-container{border-radius:8px}
+.map-enkel{filter:grayscale(1) brightness(1.05) contrast(.9)}
 </style>
 </head>
 <body>
@@ -412,7 +413,7 @@ function MapView({
     labels: []
   });
   const routeCacheRef = useRef({});
-  /* Hent rutegeometri frå OSRM demo-API (open source, CORS-støtte) */
+  /* Hent jernbanerute frå BRouter (open source, CORS-støtte, rail-profil) */
   const fetchRouteGeom = useCallback(async (lat1, lng1, lat2, lng2) => {
     const key = lat1 + "," + lng1 + "-" + lat2 + "," + lng2;
     if (routeCacheRef.current[key]) return routeCacheRef.current[key];
@@ -425,19 +426,20 @@ function MapView({
       }
     } catch (e) {}
     try {
-      var _data$routes;
-      const url = "https://router.project-osrm.org/route/v1/driving/" + lng1 + "," + lat1 + ";" + lng2 + "," + lat2 + "?overview=full&geometries=geojson";
+      var _data$features;
+      /* BRouter med rail-profil — same API som gpx.studio bruker */
+      const url = "https://brouter.de/brouter?lonlats=" + lng1 + "," + lat1 + "|" + lng2 + "," + lat2 + "&profile=rail&alternativeidx=0&format=geojson";
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 6000);
+      const tid = setTimeout(() => ctrl.abort(), 8000);
       const res = await fetch(url, {
         signal: ctrl.signal
       });
       clearTimeout(tid);
       if (!res.ok) return null;
       const data = await res.json();
-      const coords = data === null || data === void 0 || (_data$routes = data.routes) === null || _data$routes === void 0 || (_data$routes = _data$routes[0]) === null || _data$routes === void 0 || (_data$routes = _data$routes.geometry) === null || _data$routes === void 0 ? void 0 : _data$routes.coordinates;
+      const coords = data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 || (_data$features = _data$features[0]) === null || _data$features === void 0 || (_data$features = _data$features.geometry) === null || _data$features === void 0 ? void 0 : _data$features.coordinates;
       if (!coords || coords.length < 2) return null;
-      /* OSRM gjev [lng,lat] — me treng [lat,lng] for Leaflet */
+      /* BRouter GeoJSON gjev [lng,lat] — me treng [lat,lng] for Leaflet */
       const pts = coords.map(c => [c[1], c[0]]);
       routeCacheRef.current[key] = pts;
       try {
@@ -458,9 +460,9 @@ function MapView({
       attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>'
     },
     enkel: {
-      url: "https://cartodb-basemaps-{s}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png",
-      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a>',
-      sub: "abcd"
+      url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      attr: '© <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+      cls: "map-enkel"
     }
   };
   useEffect(() => {
@@ -479,6 +481,7 @@ function MapView({
       minZoom: 3
     };
     if (t.sub) tOpts.subdomains = t.sub;
+    if (t.cls) tOpts.className = t.cls;
     tileRef.current = L.tileLayer(t.url, tOpts).addTo(m);
     if (mapStyle === "rail") {
       railRef.current = L.tileLayer("https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", {
@@ -514,6 +517,7 @@ function MapView({
       minZoom: 3
     };
     if (t.sub) tOpts2.subdomains = t.sub;
+    if (t.cls) tOpts2.className = t.cls;
     tileRef.current = L.tileLayer(t.url, tOpts2).addTo(m);
     if (mapStyle === "rail") {
       railRef.current = L.tileLayer("https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", {
