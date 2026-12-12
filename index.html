@@ -487,8 +487,8 @@ function MapView({
     poznan: [52.4027, 16.9158],
     amsterdam: [52.3791, 4.9003],
     bruxelles: [50.8356, 4.3367],
-    paris: [48.8809, 2.3553],
-    strasbourg: [48.5853, 7.7347],
+    paris: [48.8800, 2.3555],
+    strasbourg: [48.5850, 7.7340],
     lyon: [45.7607, 4.8597],
     marseille: [43.3025, 5.3804],
     nice: [43.7045, 7.2619],
@@ -499,7 +499,7 @@ function MapView({
     stockholm: [59.3303, 18.0586],
     goteborg: [57.7089, 11.9728],
     malmo: [55.6090, 13.0007],
-    oslo: [59.9108, 10.7504],
+    oslo: [59.9107, 10.7520],
     bergen: [60.3908, 5.3334],
     trondheim: [63.4367, 10.3989],
     stavanger: [58.9699, 5.7333],
@@ -510,11 +510,26 @@ function MapView({
     beograd: [44.8065, 20.4631]
   };
   /* Hent jernbanerute frå BRouter (open source, CORS-støtte, rail-profil) */
+  const brouterFetch = async (lat1, lng1, lat2, lng2) => {
+    var _data$features;
+    const url = "https://brouter.de/brouter?lonlats=" + lng1 + "," + lat1 + "|" + lng2 + "," + lat2 + "&profile=rail&alternativeidx=0&format=geojson";
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 14000);
+    const res = await fetch(url, {
+      signal: ctrl.signal
+    });
+    clearTimeout(tid);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const coords = data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 || (_data$features = _data$features[0]) === null || _data$features === void 0 || (_data$features = _data$features.geometry) === null || _data$features === void 0 ? void 0 : _data$features.coordinates;
+    if (!coords || coords.length < 2) return null;
+    return coords.map(c => [c[1], c[0]]);
+  };
   const fetchRouteGeom = useCallback(async (id1, id2, clat1, clng1, clat2, clng2) => {
     const key = id1 + "-" + id2;
     if (routeCacheRef.current[key]) return routeCacheRef.current[key];
     try {
-      const cached = sessionStorage.getItem("bs-" + key);
+      const cached = sessionStorage.getItem("br2-" + key);
       if (cached) {
         const parsed = JSON.parse(cached);
         routeCacheRef.current[key] = parsed;
@@ -525,31 +540,29 @@ function MapView({
     const s1 = STN[id1] || [clat1, clng1];
     const s2 = STN[id2] || [clat2, clng2];
     try {
-      var _data$features;
-      const url = "https://brouter.de/brouter?lonlats=" + s1[1] + "," + s1[0] + "|" + s2[1] + "," + s2[0] + "&profile=rail&alternativeidx=0&format=geojson";
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 12000);
-      const res = await fetch(url, {
-        signal: ctrl.signal
-      });
-      clearTimeout(tid);
-      if (!res.ok) {
-        console.warn("[Rail] BRouter feil for", id1, "→", id2, "status:", res.status);
+      /* Første forsøk med STN-koordinatar */
+      let pts = await brouterFetch(s1[0], s1[1], s2[0], s2[1]);
+      /* Viss det feilar, prøv med små justeringar (±0.002°) */
+      if (!pts) {
+        const offsets = [[0.002, 0.002], [-0.002, 0.002], [0.002, -0.002], [-0.002, -0.002], [0, 0.003], [0, -0.003]];
+        for (const [dlat, dlng] of offsets) {
+          pts = await brouterFetch(s1[0] + dlat, s1[1] + dlng, s2[0], s2[1]);
+          if (pts) break;
+          pts = await brouterFetch(s1[0], s1[1], s2[0] + dlat, s2[1] + dlng);
+          if (pts) break;
+          pts = await brouterFetch(s1[0] + dlat, s1[1] + dlng, s2[0] - dlat, s2[1] - dlng);
+          if (pts) break;
+        }
+      }
+      if (!pts) {
+        console.warn("[Rail] Ingen jernbanerute for", id1, "→", id2);
         return null;
       }
-      const data = await res.json();
-      const coords = data === null || data === void 0 || (_data$features = data.features) === null || _data$features === void 0 || (_data$features = _data$features[0]) === null || _data$features === void 0 || (_data$features = _data$features.geometry) === null || _data$features === void 0 ? void 0 : _data$features.coordinates;
-      if (!coords || coords.length < 2) {
-        console.warn("[Rail] Ingen koordinatar for", id1, "→", id2);
-        return null;
-      }
-      /* BRouter GeoJSON gjev [lng,lat] — me treng [lat,lng] for Leaflet */
-      const pts = coords.map(c => [c[1], c[0]]);
       /* Legg til bysentrum i kvar ende så linja treffer markøren */
       const full = [[clat1, clng1], ...pts, [clat2, clng2]];
       routeCacheRef.current[key] = full;
       try {
-        sessionStorage.setItem("bs-" + key, JSON.stringify(full));
+        sessionStorage.setItem("br2-" + key, JSON.stringify(full));
       } catch (e) {}
       console.log("[Rail] Jernbanerute", id1, "→", id2, ":", pts.length, "punkt");
       return full;
